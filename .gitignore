@@ -5,3 +5,4 @@ tools/map-pipeline/.venv/
 tools/map-pipeline/data/
 test-results/
 .DS_Store
+*.tsbuildinfo
