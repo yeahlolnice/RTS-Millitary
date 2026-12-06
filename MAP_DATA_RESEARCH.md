@@ -101,8 +101,8 @@ pmtiles convert out.mbtiles out.pmtiles        # go-pmtiles CLI
 ### Byte-range serving
 
 PMTiles depends on `Range: bytes=…` requests. Both `vite` (dev) and `vite preview` (production
-build) serve `public/` files with `206 Partial Content`. This was verified with curl during
-Milestone 1 (see `ROADMAP.md` → verification log). Any replacement static server (nginx, caddy,
+build) serve `public/` files with `206 Partial Content`. This was verified with curl and in the Playwright
+smoke test (every `.pmtiles` response was `206`). Any replacement static server (nginx, caddy,
 `npx serve`) must also support ranges. Python's `http.server` does **not**.
 
 ---
@@ -111,21 +111,21 @@ Milestone 1 (see `ROADMAP.md` → verification log). Any replacement static serv
 
 | Pack | Input | Zooms | Tiles | Archive size | Build time |
 |---|---|---|---|---|---|
-| `world-ne2` | NE2_50M_SR_W, 10 800 × 5 400 px, EPSG:4326 | 0–5 | see `public/maps/manifest.json` | see manifest (`bytes`) | ~minutes (1 CPU) |
+| `world-ne2` | NE2_50M_SR_W, 10 800 × 5 400 px, EPSG:4326 | 0–5 | 1 365 | **4.75 MB** | 114 s |
 | `nz-mackenzie-s2` | Sentinel-2 S2A_59GMM_20240220 TCI, 2 581 × 2 460 px crop (25.8 × 24.6 km), EPSG:32759, cloud 0.4 % | 8–14 | 341 | **1.83 MB** | 18 s |
 
-Sentinel-2 WebP tiles average **~5.4 KB**. Arid or agricultural terrain compresses very well. Urban
+Sentinel-2 WebP tiles average **~5.4 KB** and world-base tiles **~3.5 KB** (much of the globe is ocean). Arid or agricultural terrain compresses very well. Urban
 and forested terrain may run 2–3× larger.
 
 ---
 
 ## 5. Storage estimates
 
-Tile counts grow 4× per zoom level. Estimates assume WebP at ~10 KB per land tile (measured 5–15 KB).
+Tile counts grow 4× per zoom level. Estimates assume WebP at ~5–10 KB per land tile (measured 3.5–5.4 KB on the samples; dense urban or forest imagery runs larger).
 
 | Scenario | Zooms | Approx. tiles | Approx. size |
 |---|---|---|---|
-| World base, Natural Earth 1:50m (bundled) | 0–5 | 1 365 | ~10–20 MB |
+| World base, Natural Earth 1:50m (bundled) | 0–5 | 1 365 | **4.75 MB (measured)** |
 | World base, Natural Earth 1:10m / Blue Marble 2 km | 0–6 | 5 461 | ~40–80 MB |
 | World base, Blue Marble 500 m | 0–8 | 87 381 | ~0.6–1.2 GB |
 | Regional pack 25 × 25 km (Sentinel-2) | 8–14 | ~350 | **~2 MB (measured)** |

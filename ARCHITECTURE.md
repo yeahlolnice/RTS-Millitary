@@ -40,6 +40,8 @@ web app served by a local HTTP server, with no database, accounts or multiplayer
     │   ├── pmtilesProtocol.ts       # registers pmtiles:// and blob-backed sources
     │   ├── mapStyle.ts              # builds a fully local MapLibre style from packs
     │   ├── networkGuard.ts          # blocks and reports any non-local map request
+    │   ├── packs.ts                 # built-in + imported packs, .pmtiles import
+    │   ├── regionImage.ts           # renders a region straight from PMTiles to a 2D canvas
     │   ├── geoFrame.ts              # game metres ⇄ Web Mercator ⇄ lng/lat
     │   └── labels.ts                # canvas-drawn geographic labels (no glyph server)
     ├── game/                        # simulation: pure TS, no DOM, no React
@@ -48,15 +50,19 @@ web app served by a local HTTP server, with no database, accounts or multiplayer
     │   ├── grid.ts                  # occupancy grid, placement validation, flow fields
     │   ├── spatial.ts               # spatial hash for neighbour and target queries
     │   ├── commands.ts              # player and AI commands (the only way to mutate intent)
-    │   ├── systems/                 # movement, construction, economy, production, combat,
-    │   │                            #   gathering, logistics, victory
+    │   ├── systems/
+    │   │   ├── movement.ts          # steering, flow-field following, separation
+    │   │   ├── orders.ts            # move/attack/build/repair/gather/haul order execution
+    │   │   ├── economy.ts           # income, extraction, production queues, population, victory
+    │   │   └── combat.ts            # target acquisition, damage, death clean-up
     │   ├── ai.ts                    # computer opponent
     │   ├── scenario.ts              # new-match setup, procedural resource fields
     │   ├── sim.ts                   # tick(): runs the systems in a fixed order
     │   ├── rng.ts                   # seeded PRNG (state is saved)
     │   └── save.ts                  # serialise / deserialise GameState
     ├── engine/                      # glue between sim, map and browser
-    │   ├── GameLoop.ts              # fixed timestep, speed control, interpolation alpha
+    │   ├── GameSession.ts           # owns world + map; fixed-timestep loop, speed, interpolation,
+    │   │                            #   selection, control groups, orders, save
     │   ├── Renderer.ts              # canvas overlay: units, buildings, grid, effects
     │   ├── sprites.ts               # procedurally drawn, cached unit and building icons
     │   ├── InputController.ts       # selection, box select, orders, hotkeys, camera keys
@@ -77,7 +83,7 @@ web app served by a local HTTP server, with no database, accounts or multiplayer
            └──────────────────────────────▲───────────────────┴──────────┬────────────┘
                                           │                              │
 ┌─────────────── engine ──────────────────┴──────────────────────────────▼────────────┐
-│ GameLoop (rAF) ── accumulator ──► sim.tick(state, dt=50 ms) × N (speed 0/1/2/4)     │
+│ GameSession loop (rAF) ─ accumulator ─► sim.tick(world, dt=50 ms) × N (0/1/2/4×)    │
 │        │                                                                             │
 │        └─ every frame ──► Renderer.draw(state, alpha)  ── Canvas 2D overlay          │
 │                           Minimap.draw(state)                                        │
@@ -131,7 +137,7 @@ Regions crossing the antimeridian or beyond ±80° latitude are rejected at sele
   Sprites are drawn procedurally once per (type, faction, size) into offscreen canvases.
 
 **Why not deck.gl (yet)?** With a top-down camera and an exact affine transform, Canvas 2D draws
-over 1 000 sprites per frame in a few milliseconds (measured with the debug spawner). It also keeps
+over 500 sprites in under 1 ms per frame (measured with the debug spawner, software WebGL). It also keeps
 selection rings, health bars and text simple, and avoids a second WebGL pipeline. deck.gl
 (`MapboxOverlay`, interleaved) is the planned upgrade path if entity counts grow past ~3 000, or if
 pitch and 3D are added. Entity data is already in flat arrays suitable for binary attributes.
@@ -141,8 +147,10 @@ pitch and 3D are added. Entity data is already in flat arrays suitable for binar
 - **Fixed timestep:** 20 ticks/s (`DT = 0.05 s`). The loop accumulates real time × speed
   (0, 1, 2 or 4), runs at most 8 ticks per frame (to avoid a spiral of death), and passes
   `alpha = accumulator / DT` to the renderer for interpolation.
-- **System order per tick:** commands → AI → production → construction → economy → gathering and
-  logistics → movement → combat → cleanup and victory.
+- **System order per tick:** (player commands are applied between ticks) → AI (issues commands,
+  thinks once per second) → economy (income, extraction, production queues, population) → orders
+  (construction, repair, gathering, hauling, movement) → separation → combat → clean-up of dead
+  entities → victory check.
 - **Movement:** the occupancy grid marks building footprints. A move order computes **one shared
   flow field** (8-neighbour Dijkstra from the target cell) per destination, cached by target cell and
   the grid version. Units steer directly when the straight line to their own formation slot is clear
@@ -156,9 +164,10 @@ pitch and 3D are added. Entity data is already in flat arrays suitable for binar
 ### Web Workers
 
 The simulation is DOM-free and its state is plain JSON-serialisable data, so it can move into a
-worker with a `postMessage` snapshot or `SharedArrayBuffer` transfer. On the main thread, a 500-unit
-tick currently costs about 1–3 ms (see the debug panel, "sim ms"), so a worker would add
-complexity without a measured need. Map tile decoding already runs in MapLibre's own workers. The
+worker with a `postMessage` snapshot or `SharedArrayBuffer` transfer. On the main thread, the
+measured cost is ≈0.5 ms per tick for 800 units moving and fighting (`tests/unit/perf.test.ts`)
+and ≈0.3–0.4 ms in the browser with 500 extra units (debug panel, "Sim update"). That is far below
+the 50 ms budget, so a worker would add complexity without a measured need. Map tile decoding already runs in MapLibre's own workers. The
 worker split is listed in the roadmap with the trigger "sim > 8 ms/tick".
 
 ## 7. Map management
