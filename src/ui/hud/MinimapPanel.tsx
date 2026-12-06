@@ -15,9 +15,11 @@ export function MinimapPanel({ sess, h }: { sess: GameSession; h: HudSnapshot })
         </span>
       </div>
       <canvas ref={ref} className="minimap" data-testid="minimap" />
-      <div className={`imagery ${h.coverage.level}`}>
-        {h.coverage.level === 'full' ? `▣ ${h.coverage.pack.name}` : h.coverage.level === 'partial' ? '◐ Partial high-res imagery' : '⚠ Low-res imagery only'}
-      </div>
+      {h.map.view === 'schematic'
+        ? <div className="imagery full">⛕ {h.map.terrainSource} roads &amp; terrain</div>
+        : <div className={`imagery ${h.coverage.level}`}>
+          {h.coverage.level === 'full' ? `▣ ${h.coverage.pack.name}` : h.coverage.level === 'partial' ? '◐ Partial high-res imagery' : '⚠ Low-res imagery only'}
+        </div>}
     </div>
   );
 }

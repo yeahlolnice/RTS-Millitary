@@ -1,4 +1,5 @@
-import type { GameSession, HudSnapshot } from '../../engine/GameSession';
+import { VIEW_LABELS, type GameSession, type HudSnapshot } from '../../engine/GameSession';
+import type { MapView } from '../../game/types';
 import { RESOURCE_KINDS } from '../../game/types';
 import { RESOURCE_LABELS } from '../../game/defs';
 import { fmtNum, fmtTime } from '../format';
@@ -22,6 +23,16 @@ export function TopBar({ sess, h }: { sess: GameSession; h: HudSnapshot }) {
         </div>
       </div>
       <div className="tb-right">
+        {h.map.hasVector && (
+          <div className="seg small view-seg" data-testid="map-view">
+            {(['schematic', 'hybrid', 'satellite'] as MapView[]).map((v) => (
+              <button key={v} className={h.map.view === v ? 'active' : ''} onClick={() => sess.setView(v)} title={`Map style: ${VIEW_LABELS[v]} (M cycles)`}>{VIEW_LABELS[v]}</button>
+            ))}
+          </div>
+        )}
+        {h.map.hasTerrain && (
+          <button className={`chip ${h.map.showTerrain ? 'on' : ''}`} onClick={() => sess.toggleTerrain()} title="Terrain movement overlay (T)" data-testid="terrain-toggle">Terrain</button>
+        )}
         <div className="clock" title="Operation time">{fmtTime(h.time)}</div>
         <div className="seg small">
           <button className={h.paused ? 'active' : ''} onClick={() => sess.togglePause()} title="Pause (P)">❚❚</button>

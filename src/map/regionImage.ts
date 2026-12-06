@@ -40,6 +40,7 @@ export async function renderRegionImage(packs: MapPack[], b: Bounds, maxPx = 256
   const ideal = Math.log2((2 * MERC * scale) / 256) + 1;
   const ordered = [...packs].sort((a, b2) => b2.resolutionM - a.resolutionM);
   for (const p of ordered) {
+    if (p.kind === 'vector') continue;
     if (!(p.bounds[0] < b[2] && p.bounds[2] > b[0] && p.bounds[1] < b[3] && p.bounds[3] > b[1])) continue;
     const inst = instanceFor(p);
     if (!inst) continue;

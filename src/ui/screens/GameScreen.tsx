@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { GameSession, type Launch } from '../../engine/GameSession';
 import { loadAllPacks } from '../../map/packs';
+import { prepareLaunch } from '../../map/terrainPrep';
 import { Hud } from '../hud/Hud';
 
 declare global { interface Window { __wc?: GameSession } }
@@ -12,15 +13,16 @@ export function GameScreen({ launch, exit, relaunch }: { launch: Launch; exit: (
   useEffect(() => {
     let s: GameSession | null = null;
     let cancelled = false;
-    loadAllPacks().then((packs) => {
+    loadAllPacks().then(async (packs) => {
+      const prepared = await prepareLaunch(launch, packs);
       if (cancelled || !host.current) return;
       try {
-        s = new GameSession(host.current, packs, launch);
+        s = new GameSession(host.current, packs, prepared.launch, prepared);
         s.start();
         window.__wc = s; // exposed for automated tests and console debugging
         setSess(s);
       } catch (e) { setError((e as Error).message); }
-    });
+    }).catch((e) => setError((e as Error).message));
     return () => { cancelled = true; s?.destroy(); if (window.__wc === s) delete window.__wc; };
   }, [launch]);
   return (

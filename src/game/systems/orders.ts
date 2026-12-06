@@ -50,7 +50,7 @@ export function updateOrders(w: World, dt: number) {
           if (d <= def.weapon.range) { u.dest = null; u.state = 'attacking'; u.heading = Math.atan2(t.y - u.y, t.x - u.x); }
           else {
             u.state = 'attacking';
-            if (t.kind === 'unit') steerToPoint(w, u, t.x, t.y, def.weapon.range * 0.9, dt);
+            if (t.kind === 'unit') steerToPoint(w, u, t.x, t.y, def.weapon.range * 0.9, dt, { chase: true });
             else steerToBuilding(w, u, t, def.weapon.range * 0.9, dt);
           }
           continue;
@@ -65,7 +65,7 @@ export function updateOrders(w: World, dt: number) {
         break;
       case 'move': {
         u.state = 'moving';
-        if (steerToPoint(w, u, o.x, o.y, 3, dt) === 'arrived') setIdle(u);
+        if (steerToPoint(w, u, o.x, o.y, 3, dt, { flowX: o.fx, flowY: o.fy }) === 'arrived') setIdle(u);
         break;
       }
       case 'attack': {

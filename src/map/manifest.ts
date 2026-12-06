@@ -4,9 +4,9 @@ import type { Bounds } from './geoFrame';
 export interface MapPack {
   id: string;
   name: string;
-  kind: 'world' | 'regional';
+  kind: 'world' | 'regional' | 'vector';   // vector = roads & terrain GeoJSON (no tiles)
   url: string;            // relative to /maps/ for built-in packs
-  format: 'webp' | 'jpg' | 'png';
+  format: 'webp' | 'jpg' | 'png' | 'geojson';
   tileSize: number;
   bounds: Bounds;
   minzoom: number;
@@ -66,6 +66,20 @@ export function regionCoverage(all: MapPack[], region: Bounds): Coverage {
   const partial = regional.find((p) => intersects(p.bounds, region));
   if (partial) return { level: 'partial', pack: partial };
   return { level: 'none', pack: all.find((p) => p.kind === 'world') ?? null };
+}
+
+export type VectorCoverage =
+  | { level: 'full' | 'partial'; pack: MapPack }
+  | { level: 'none'; pack: null };
+
+/** Roads & terrain (vector) data for a region: a pack containing it, overlapping it, or none. */
+export function vectorCoverage(all: MapPack[], region: Bounds): VectorCoverage {
+  const vec = all.filter((p) => p.kind === 'vector');
+  const full = vec.find((p) => contains(p.bounds, region));
+  if (full) return { level: 'full', pack: full };
+  const partial = vec.find((p) => intersects(p.bounds, region));
+  if (partial) return { level: 'partial', pack: partial };
+  return { level: 'none', pack: null };
 }
 
 /** The pack actually visible at a location and zoom (finest whose bounds and zoom range apply). */

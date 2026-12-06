@@ -19,6 +19,8 @@ storage estimates.
 | Global base (always installed) | **Natural Earth II 1:50m shaded relief + water** (raster, public domain) | Small download (89 MB zip), public domain, georeferenced GeoTIFF, satellite-like natural colours. Reachable from the build sandbox. |
 | Regional high-res packs | **Copernicus Sentinel-2 L2A true colour (TCI), 10 m** | Free, full and open licence (commercial use and redistribution permitted with attribution), global coverage every ~5 days, Cloud Optimised GeoTIFFs on AWS Open Data allow a **partial read of only the crop needed**, with no account or API key. |
 | Labels / borders | **Natural Earth 1:110m vectors** (GeoJSON) | Public domain, under 2 MB. |
+| Roads & terrain (simple map + movement) | **OpenStreetMap via Overture Maps GeoParquet** (roads, water, land use, buildings) + **ESA WorldCover** land cover (via Overture) | Public GeoParquet on AWS Open Data: no account, no key, and row-group statistics allow downloading only the region (§8). ODbL / CC BY 4.0. |
+| Roads & terrain elsewhere | **Procedural (fictional)** network, generated in the browser from the match seed | Works for any region, needs no data. |
 | Recommended global upgrade | **NASA Blue Marble Next Generation** (500 m) | Real satellite mosaic. Public domain-like NASA terms. Optional, because the host is not reachable from the build sandbox (see §6). |
 
 Format: **PMTiles** (a single file per pack, read with HTTP byte-range requests, no tile server).
@@ -166,7 +168,95 @@ Blue Marble unchanged:
 - Every pack's `attribution` is shown in the map's attribution control and in the Map Library.
 - Imported packs keep the attribution and licence entered or embedded at import time. The player is
   responsible for the rights to imagery they import.
-- OpenStreetMap-derived packs (future) must display "© OpenStreetMap contributors" and follow ODbL
-  for any shipped database.
+- OpenStreetMap-derived vector packs display "© OpenStreetMap contributors, Overture Maps Foundation,
+  ESA WorldCover" in the map attribution (MapLibre source attribution) and the Map Library.
+- A vector pack is an ODbL **derivative database**. The bundled `nz-mackenzie-osm.vector.json` is
+  itself made available under ODbL 1.0 (it ships in the repository, and
+  `tools/map-pipeline/fetch_overture.py` reproduces it). The rasterised terrain stored in saves is a
+  produced work.
+- Land cover from ESA WorldCover is CC BY 4.0 (attribution as above).
 - EOX s2cloudless 2018+ must **not** be used in a commercial release (CC BY-NC-SA).
 - No Google, Bing, Apple, Esri or other proprietary tiles are used, scraped or cached.
+
+---
+
+## 8. Roads & terrain: OpenStreetMap via Overture Maps
+
+The "simple map" and terrain-aware movement need vector data: roads by class, water, land cover,
+and built-up areas. All of it must exist offline, before a match starts.
+
+### Options considered
+
+| Source | Format and size | Verdict |
+|---|---|---|
+| **Overture Maps** (release 2026-11-18.0) on AWS Open Data | GeoParquet with a `bbox` struct column and row-group min/max statistics. The full release is ≈ 500 GB (transportation/segment 128 files, 72.8 GB; buildings 512 files; base water 32, land_cover 128, land_use 32). | **Chosen.** The bucket is reachable with no account, and the statistics allow reading only the row groups that intersect the region. |
+| Geofabrik `.osm.pbf` extracts | New Zealand ≈ 350 MB, a whole country to filter locally | Host blocked in the build sandbox (§6). Supported in principle: convert with `osmium`/`ogr2ogr` to the same GeoJSON schema. |
+| Overpass API | Live query service | Runtime and online by nature. Bulk use breaches its usage policy. Not used. |
+| Protomaps planet PMTiles | ~120 GB vector tiles | Far larger than needed, and needs glyphs and a full style for rendering. |
+
+### How `fetch_overture.py` keeps the download small
+
+1. **Footers only (one-time per release, cached).** The script reads each Parquet file's footer with
+   two HTTP range requests (the last 8 bytes for the length, then the footer). It records every row
+   group's `bbox.xmin/xmax/ymin/ymax` min/max as a JSON index under
+   `tools/map-pipeline/data/overture/<release>/<type>.index.json`.
+   - Overture files are spatially sorted, but not by any simple curve we could match, so all footers
+     are read once.
+   - Measured footer volume (in about 40 s total over 16 threads):
+
+     | Type | Footers |
+     |---|---|
+     | segment | 256 MB |
+     | water | 19 MB |
+     | land_cover | 32 MB |
+     | land_use | 19 MB |
+     | building | 426 MB (`--no-buildings` skips it) |
+
+   - Later regions reuse the index.
+2. **Only intersecting row groups, only needed columns.** The script reads `geometry`, `bbox`,
+   `subtype`, `class` and `road_flags`, then filters rows by bbox.
+3. **Classify, clip, simplify** (shapely, 2 m tolerance) into a compact GeoJSON with a single `k`
+   property. Military land use and buildings are excluded.
+   - **Road kinds:** `road_major` (motorway to secondary), `road_minor`, `track`, `path`, `rail`.
+   - **Terrain kinds:** `water` (polygons, and lines with a `c` class), `forest`, `shrub`, `barren`,
+     `grass`, `farmland`, `wetland`, `urban`, `building`.
+
+### Measured result (sample region, 26 × 25 km around Lake Tekapo)
+
+| | Row groups downloaded | Features kept |
+|---|---|---|
+| Roads and rail (segment) | 16.8 MB | 785 |
+| Water | 52.4 MB | 757 |
+| Land cover | 24.1 MB | 148 |
+| Land use | 15.7 MB | 187 |
+| Buildings | 5.2 MB | 1 467 |
+| **Total** | **114 MB downloaded**, 50 s (index included) | **3 344 features, 1.49 MB GeoJSON** (`nz-mackenzie-osm.vector.json`) |
+
+Rule of thumb: **0.5–3 MB of GeoJSON per 25 × 25 km**. Rural areas sit at the low end; dense cities
+can be 5–10× larger, mostly buildings (use `--no-buildings`, since land use already marks built-up
+areas). One-off build cost: about 1 GB of footers per release, plus about 100 MB of row groups per
+region (water row groups are large, because the polygons are).
+
+### From vectors to gameplay terrain
+
+At match start, `src/map/terrainRaster.ts` rasterises the pack into the 40 m gameplay grid:
+
+- **Polygons:** a cell-centre scanline fill.
+- **Lines:** dense sampling.
+- **Layer order:**
+  1. land cover
+  2. built-up cells (two or more buildings)
+  3. water
+  4. fordable rivers and canals
+  5. paths and tracks
+  6. roads, which overwrite water as bridges
+
+The raster (one byte per cell) is stored in the save, so a save does not depend on the pack. The
+pack is only needed to draw the simple map. The movement table is in `ARCHITECTURE.md` §6.
+
+Regions with no vector pack get **procedural terrain**:
+
+- A seeded, point-symmetric (fair) network: a main road between the two base corners through
+  towns, a cross road, optionally a river with bridges, lakes kept clear of roads, forests,
+  farmland, scrub and creeks.
+- It is generated in the browser in about 15 ms and drawn and rasterised exactly like OSM data.

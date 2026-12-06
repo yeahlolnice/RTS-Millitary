@@ -21,3 +21,10 @@ $PY build_pmtiles.py data/region/S2A_59GMM_20240220_0_L2A_TCI_crop.tif "$OUT/nz-
   --licence "Copernicus Sentinel data terms: free, full and open (commercial use and redistribution permitted with attribution)" \
   --attribution "Contains modified Copernicus Sentinel data 2024" --acquired 2024-02-20 \
   --manifest "$OUT/manifest.json"
+
+# Roads & terrain for the simple map and terrain-aware movement (OpenStreetMap via Overture Maps).
+# Optional: needs network access to the public Overture S3 bucket; see README "Roads & terrain".
+if [ "${WITH_ROADS:-0}" = "1" ]; then
+  .venv/bin/python fetch_overture.py --id nz-mackenzie-osm --name "Mackenzie Basin, NZ — roads & terrain (OSM)" \
+    --bbox 170.29736 -44.121428 170.621336 -43.898431 --out "$OUT" --manifest "$OUT/manifest.json"
+fi

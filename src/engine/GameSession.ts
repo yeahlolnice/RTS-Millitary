@@ -7,11 +7,13 @@ import { createScenario, type NewGameOptions } from '../game/scenario';
 import { tick } from '../game/sim';
 import { spawnUnit, type World } from '../game/state';
 import { computePopulation, incomeRates } from '../game/systems/economy';
-import type { BuildingType, Resources, UnitType, UnitState } from '../game/types';
+import { TERRAIN_DEFS } from '../game/terrain';
+import type { BuildingType, MapView, Resources, UnitType, UnitState } from '../game/types';
 import { GeoFrame, type Bounds } from '../map/geoFrame';
 import { loadLabels, type GeoLabel } from '../map/labels';
 import { activePackAt, regionCoverage, selectPacks, type Coverage, type MapPack } from '../map/manifest';
-import { buildStyle } from '../map/mapStyle';
+import { applyView, buildStyle } from '../map/mapStyle';
+import type { VectorData } from '../map/vectorData';
 import { ensurePmtilesProtocol } from '../map/pmtilesProtocol';
 import { externalResourceCount, getBlockedCount, guardRequest, mapErrors, reportMapError } from '../map/networkGuard';
 import { writeSave } from '../persistence/db';
@@ -47,7 +49,7 @@ export interface Toast { id: number; text: string; level: 'info' | 'warn' | 'goo
 export interface DebugInfo {
   fps: number; tps: number; simMs: number; drawMs: number; entities: number; units: number; selected: number;
   zoom: number; lng: number; lat: number; activePack: string; mapErrors: string[]; blocked: number; external: number;
-  flowFields: number; aiEnabled: boolean; showGrid: boolean;
+  flowFields: number; aiEnabled: boolean; showGrid: boolean; terrain: string;
 }
 
 export interface HudSnapshot {
@@ -56,7 +58,10 @@ export interface HudSnapshot {
   selection: SelectionSummary; mode: Mode; toasts: Toast[]; coverage: Coverage; regionName: string;
   playerColor: string; enemyColor: string; debug: DebugInfo | null;
   stats: { built: number; lost: number; enemyLost: number; buildings: number };
+  map: { view: MapView; hasVector: boolean; hasTerrain: boolean; showTerrain: boolean; terrainSource: string; hoverTerrain: string | null };
 }
+
+export const VIEW_LABELS: Record<MapView, string> = { satellite: 'Satellite', schematic: 'Simple map', hybrid: 'Hybrid' };
 
 const SPEEDS = [1, 2, 4];
 
@@ -85,6 +90,11 @@ export class GameSession {
   hover = { x: -1, y: -1 };
   hoverFieldId: number | null = null;
   coverage: Coverage;
+  /** Roads & terrain drawn by the schematic / hybrid views (null = satellite only). */
+  readonly vector: VectorData | null;
+  view: MapView;
+  showTerrain = false;
+  private terrainNote: string | null;
   private toasts: Toast[] = [];
   private toastId = 0;
   private noticeCursor = 0;
@@ -102,7 +112,7 @@ export class GameSession {
   private destroyed = false;
   onReset: (() => void) | null = null;
 
-  constructor(private host: HTMLElement, packs: MapPack[], readonly launch: Launch) {
+  constructor(private host: HTMLElement, packs: MapPack[], readonly launch: Launch, prepared: { vector: VectorData | null; note: string | null } = { vector: null, note: null }) {
     this.settings = getSettings();
     this.showGrid = this.settings.showGrid;
     this.showLabels = this.settings.showLabels;
@@ -113,6 +123,10 @@ export class GameSession {
     this.frame = GeoFrame.forBounds(rb);
     this.packs = selectPacks(packs, this.regionBounds());
     this.coverage = regionCoverage(packs, this.regionBounds());
+    this.vector = prepared.vector;
+    this.terrainNote = prepared.note;
+    const wanted = this.world.s.settings.mapView ?? (this.world.s.terrain ? 'schematic' : 'satellite');
+    this.view = this.vector ? wanted : 'satellite';
     this.minimap = new Minimap(this);
     this.store = new Store<HudSnapshot>(this.snapshot());
   }
@@ -128,7 +142,7 @@ export class GameSession {
     const padLng = (b[2] - b[0]) * 0.25, padLat = (b[3] - b[1]) * 0.25;
     this.map = new maplibregl.Map({
       container: this.host,
-      style: buildStyle(this.packs),
+      style: buildStyle(this.packs, { vector: this.vector, view: this.view }),
       bounds: [[b[0], b[1]], [b[2], b[3]]],
       fitBoundsOptions: { padding: 60 },
       maxZoom: this.settings.maxZoom,
@@ -156,7 +170,10 @@ export class GameSession {
     this.last = performance.now();
     this.fpsT = this.last;
     this.raf = requestAnimationFrame(this.frameLoop);
-    this.toast(`${this.world.s.region.name}: ${this.coverageText()}`, this.coverage.level === 'full' ? 'info' : 'warn');
+    if (this.view !== 'schematic') this.toast(`${this.world.s.region.name}: ${this.coverageText()}`, this.coverage.level === 'full' ? 'info' : 'warn');
+    if (this.terrainNote) this.toast(this.terrainNote, 'warn');
+    const ti = this.world.s.terrainInfo;
+    if (ti) this.toast(`${ti.source === 'osm' ? 'OpenStreetMap' : 'Procedural'} roads & terrain: roads are fast, forest and wetland slow, water impassable (T shows terrain, M changes map style)`);
   }
 
   destroy() {
@@ -245,6 +262,11 @@ export class GameSession {
       regionName: s.region.name, playerColor: me.color, enemyColor: s.factions[1]?.color ?? '#ef4444',
       debug: this.debugOpen ? this.debugInfo() : null,
       stats: { built: me.stats.unitsBuilt, lost: me.stats.unitsLost, enemyLost: s.factions[1]?.stats.unitsLost ?? 0, buildings: me.stats.buildingsBuilt },
+      map: {
+        view: this.view, hasVector: !!this.vector, hasTerrain: !!s.terrain, showTerrain: this.showTerrain,
+        terrainSource: s.terrainInfo ? (s.terrainInfo.source === 'osm' ? 'OpenStreetMap' : 'Procedural') : 'None',
+        hoverTerrain: this.hoverTerrainText(),
+      },
     };
   }
 
@@ -290,7 +312,16 @@ export class GameSession {
       zoom: z, lng: c?.lng ?? 0, lat: c?.lat ?? 0, activePack: active ? `${active.name} (z${active.minzoom}–${active.maxzoom})` : 'none',
       mapErrors: mapErrors.slice(-4).map((e) => e.message), blocked: getBlockedCount(), external: externalResourceCount(),
       flowFields: this.world.grid.flowComputations, aiEnabled: this.aiEnabled, showGrid: this.showGrid,
+      terrain: this.hoverTerrainText() ?? 'none',
     };
+  }
+
+  /** Terrain under the cursor with its speed effect, e.g. "Major road — foot ×1.3, vehicles ×1.8". */
+  hoverTerrainText(): string | null {
+    const s = this.world.s;
+    if (!s.terrain || this.hover.x < 0 || this.hover.y < 0 || this.hover.x > s.width || this.hover.y > s.height) return null;
+    const d = TERRAIN_DEFS[this.world.grid.terrainAt(this.hover.x, this.hover.y)];
+    return d.foot === 0 ? d.name : `${d.name} — foot ×${d.foot}, vehicles ×${d.vehicle}`;
   }
 
   private publish() { this.store.set(this.snapshot()); }
@@ -534,6 +565,24 @@ export class GameSession {
     this.setSpeed(SPEEDS[Math.max(0, Math.min(SPEEDS.length - 1, i + dir))]);
   }
   toggleGrid() { this.showGrid = !this.showGrid; this.publish(); }
+  setView(v: MapView) {
+    if (!this.vector && v !== 'satellite') { this.toast('No roads & terrain data for this match — start a new game with roads & terrain enabled', 'warn'); return; }
+    this.view = v;
+    if (this.map?.isStyleLoaded()) applyView(this.map, v, !!this.vector);
+    else this.map?.once('load', () => applyView(this.map, this.view, !!this.vector));
+    this.minimap.refreshBackground();
+    this.publish();
+  }
+  cycleView() {
+    const order: MapView[] = ['satellite', 'schematic', 'hybrid'];
+    const next = order[(order.indexOf(this.view) + 1) % order.length];
+    this.setView(next);
+    if (this.vector) this.toast(`Map style: ${VIEW_LABELS[next]}`);
+  }
+  toggleTerrain() {
+    if (!this.world.s.terrain) { this.toast('This match has no terrain (open ground)', 'warn'); return; }
+    this.showTerrain = !this.showTerrain; this.publish();
+  }
   toggleLabels() { this.showLabels = !this.showLabels; this.publish(); }
   toggleDebug() { this.debugOpen = !this.debugOpen; this.publish(); }
   toggleAI() { this.aiEnabled = !this.aiEnabled; this.toast(`AI ${this.aiEnabled ? 'enabled' : 'disabled'}`); this.publish(); }

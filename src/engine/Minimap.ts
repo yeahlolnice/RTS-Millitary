@@ -1,4 +1,6 @@
 import { renderRegionImage } from '../map/regionImage';
+import { renderVectorImage } from '../map/schematic';
+import { terrainCanvas } from './terrainImage';
 import type { GameSession } from './GameSession';
 
 /**
@@ -9,6 +11,8 @@ import type { GameSession } from './GameSession';
 export class Minimap {
   private canvas: HTMLCanvasElement | null = null;
   private bg: HTMLCanvasElement | null = null;
+  private bgImagery: HTMLCanvasElement | null = null;
+  private bgSchematic: HTMLCanvasElement | null = null;
   private dragging = false;
   private off: (() => void)[] = [];
 
@@ -19,7 +23,7 @@ export class Minimap {
     this.canvas = canvas;
     const s = this.sess.world.s;
     const aspect = s.width / s.height;
-    const maxW = 220, maxH = 180;
+    const maxW = 220, maxH = 148;
     const w = aspect >= maxW / maxH ? maxW : Math.round(maxH * aspect);
     const h = aspect >= maxW / maxH ? Math.round(maxW / aspect) : maxH;
     const dpr = Math.min(2, window.devicePixelRatio || 1);
@@ -47,8 +51,21 @@ export class Minimap {
       window.removeEventListener('mouseup', up); canvas.removeEventListener('contextmenu', ctx);
     });
     try {
-      this.bg = await renderRegionImage(this.sess.packs, this.sess.regionBounds(), 512);
-    } catch { this.bg = null; }
+      this.bgImagery = await renderRegionImage(this.sess.packs, this.sess.regionBounds(), 512);
+    } catch { this.bgImagery = null; }
+    this.refreshBackground();
+  }
+
+  /** Imagery for satellite/hybrid views, the schematic drawing (or terrain grid) for the simple map. */
+  refreshBackground() {
+    if (this.sess.view === 'schematic') {
+      if (!this.bgSchematic) {
+        this.bgSchematic = this.sess.vector
+          ? renderVectorImage(this.sess.vector, this.sess.regionBounds(), 512)
+          : terrainCanvas(this.sess.world.s, false);
+      }
+      this.bg = this.bgSchematic;
+    } else this.bg = this.bgImagery;
     this.draw();
   }
 
@@ -62,8 +79,8 @@ export class Minimap {
     const W = c.width, H = c.height;
     const kx = W / s.width, ky = H / s.height;
     g.fillStyle = '#0b0f14'; g.fillRect(0, 0, W, H);
-    if (this.bg) { g.globalAlpha = 0.85; g.drawImage(this.bg, 0, 0, W, H); g.globalAlpha = 1; }
-    g.fillStyle = 'rgba(0,0,0,0.25)'; g.fillRect(0, 0, W, H);
+    if (this.bg) { g.globalAlpha = 0.85; g.imageSmoothingEnabled = true; g.drawImage(this.bg, 0, 0, W, H); g.globalAlpha = 1; }
+    g.fillStyle = this.sess.view === 'schematic' ? 'rgba(0,0,0,0.1)' : 'rgba(0,0,0,0.25)'; g.fillRect(0, 0, W, H);
     for (const f of s.fields.values()) {
       if (f.amount <= 0) continue;
       g.fillStyle = f.kind === 'fuel' ? '#22d3ee' : '#f59e0b';

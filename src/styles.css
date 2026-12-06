@@ -173,6 +173,8 @@ label.check { display: flex !important; align-items: center; gap: 8px; }
 .hostile { color: var(--red) !important; }
 .minimap-panel { display: flex; flex-direction: column; min-width: 240px; }
 .minimap { border: 1px solid var(--line-2); cursor: pointer; display: block; align-self: center; }
+.view-seg button { font-size: 11px; }
+.terrain-readout { position: absolute; left: 12px; bottom: 200px; z-index: 5; pointer-events: none; font-size: 11px; color: #e2e8f0; background: rgba(11, 15, 20, 0.78); border: 1px solid var(--line-2); border-radius: 3px; padding: 3px 8px; }
 .mini-actions { display: flex; gap: 4px; }
 .chip { padding: 1px 6px; font-size: 10px; text-transform: uppercase; letter-spacing: 0.06em; }
 .chip.on { border-color: var(--blue); color: #bfdbfe; }

@@ -52,10 +52,39 @@ Status key: ✅ done and tested · 🟡 partial · ⬜ not started
   Storage usage is shown.
 - ✅ Documentation for preparing packs (`tools/map-pipeline/README.md`)
 
+## Milestone 6 — Roads, terrain and the simple map ✅
+- ✅ Offline vector pipeline `tools/map-pipeline/fetch_overture.py`: OpenStreetMap roads, water,
+  land use and buildings plus ESA WorldCover land cover from Overture Maps GeoParquet.
+  - Range reads of the row groups that intersect the region only: 114 MB downloaded produces a
+    1.49 MB pack for 26 × 25 km.
+  - Sizes and licences are in MAP_DATA_RESEARCH §8.
+- ✅ Terrain classes on the 40 m grid: roads speed units up (vehicles ×1.8 on major roads); forest,
+  towns, scrub, rivers and wetland slow them; water is impassable except over bridges. There are
+  separate foot and vehicle tables.
+- ✅ Terrain-weighted shared flow fields, so units take roads when it is quicker. Group moves
+  share one field, slots snap out of water, unreachable goals end cleanly, and bases and resource
+  fields are placed on dry, connected land.
+- ✅ Simple (schematic) map, hybrid and satellite views. They switch instantly (`M` or the top bar),
+  and the minimap follows. `T` toggles a terrain overlay, and a cursor readout shows each class's
+  speed effect.
+- ✅ Procedural fictional roads and terrain for regions with no vector pack (seeded and
+  point-symmetric for fairness).
+- ✅ Save format 2 stores the terrain grid; format 1 saves still load as open ground.
+- ✅ Tests:
+  - 10 new unit tests: road and forest speed, routing around water via a bridge, preferring a road
+    detour, placement on water, base and field placement, terrain save/load determinism, the
+    rasteriser, procedural connectivity over 5 seeds, and a 4-minute AI match on the real OSM
+    sample.
+  - 6 new e2e checks.
+
 ## Known limitations
 - High-resolution imagery ships for one 26 × 25 km sample area. Everywhere else uses the 3.7 km/px
   world base, which the New Game screen states plainly.
-- Imagery is not linked to the simulation: water, forests and towns do not affect movement.
+- Terrain resolution is the 40 m gameplay cell. Narrow features merge or vanish, small streams
+  are ignored for movement, and thin river polygons can be porous.
+- Only the sample region ships with OpenStreetMap data. Other regions use procedural terrain
+  unless a pack is built with `fetch_overture.py`.
+- Terrain affects movement only: there is no cover, line-of-sight or combat modifier yet.
 - Geographic labels come from Natural Earth 1:110m, so there are few labels at battlefield zoom.
 - No fog of war. The AI has no scouting and knows where your buildings are.
 - Large imports are read fully by the browser's file picker before storing. There is no
@@ -63,7 +92,9 @@ Status key: ✅ done and tested · 🟡 partial · ⬜ not started
 - Regions crossing the antimeridian or beyond ±80° latitude are rejected.
 
 ## Next
-- ⬜ Terrain classes from ESA WorldCover or OSM land use → movement costs and impassable water
+- ⬜ Terrain combat effects: cover in forest and towns, and roads as supply lines
+- ⬜ Import vector packs (GeoJSON) in the Map Library, like `.pmtiles`
+- ⬜ Hierarchical / sector flow fields if 12 km maps need sub-5 ms path updates
 - ⬜ Fog of war and line of sight
 - ⬜ OSM place names for regional labels (requires glyph PBFs or continued canvas labels)
 - ⬜ Move the simulation to a Web Worker if sim time exceeds ~8 ms per tick

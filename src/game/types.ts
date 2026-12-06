@@ -1,4 +1,5 @@
-// Core simulation types. Everything here is plain, JSON-serialisable data.
+// Core simulation types. Everything here is plain, serialisable data.
+import type { TerrainInfo } from './terrain';
 
 export type FactionId = number; // 0 = player, 1.. = AI
 export const RESOURCE_KINDS = ['credits', 'materials', 'fuel', 'personnel'] as const;
@@ -19,7 +20,7 @@ export interface Vec2 { x: number; y: number }
 
 export type Order =
   | { type: 'idle' }
-  | { type: 'move'; x: number; y: number; attackMove: boolean }
+  | { type: 'move'; x: number; y: number; attackMove: boolean; fx?: number; fy?: number } // fx/fy: shared group path goal
   | { type: 'attack'; targetId: number }
   | { type: 'build'; buildingId: number }
   | { type: 'repair'; buildingId: number }
@@ -108,6 +109,8 @@ export interface AIMemory {
 }
 
 export type Difficulty = 'easy' | 'normal' | 'hard';
+export type TerrainMode = 'osm' | 'procedural' | 'none';
+export type MapView = 'satellite' | 'schematic' | 'hybrid';
 
 export interface MatchSettings {
   difficulty: Difficulty;
@@ -117,6 +120,8 @@ export interface MatchSettings {
   playerColor: string;
   enemyColor: string;
   seed: number;
+  terrain?: TerrainMode;     // roads & terrain source (absent in pre-terrain saves = none)
+  mapView?: MapView;         // initial map style
 }
 
 export interface GameState {
@@ -134,6 +139,8 @@ export interface GameState {
   units: Map<number, Unit>;
   buildings: Map<number, Building>;
   fields: Map<number, ResourceField>;
+  terrain: Uint8Array | null;    // cols × rows terrain classes (see terrain.ts), null = open ground
+  terrainInfo: TerrainInfo | null;
   ai: AIMemory[];
   winner: FactionId | null;
   // ---- transient (not saved) ----

@@ -50,6 +50,31 @@
       "bytes": 1825698,
       "tiles": 341,
       "built": "2026-12-06"
+    },
+    {
+      "id": "nz-mackenzie-osm",
+      "name": "Mackenzie Basin, NZ \u2014 roads & terrain (OSM)",
+      "kind": "vector",
+      "url": "nz-mackenzie-osm.vector.json",
+      "format": "geojson",
+      "tileSize": 0,
+      "bounds": [
+        170.29736,
+        -44.121428,
+        170.621336,
+        -43.898431
+      ],
+      "minzoom": 10,
+      "maxzoom": 18,
+      "nativeZoom": 18,
+      "resolutionM": 1,
+      "source": "Overture Maps Foundation release 2026-11-18.0 (transportation, base, buildings themes)",
+      "licence": "ODbL 1.0 (roads, water, land use, buildings \u2014 OpenStreetMap); CC BY 4.0 (land cover \u2014 ESA WorldCover)",
+      "attribution": "\u00a9 OpenStreetMap contributors, Overture Maps Foundation, ESA WorldCover",
+      "acquired": "2026-11-18",
+      "bytes": 1486896,
+      "tiles": 3344,
+      "built": "2026-12-06"
     }
   ]
 }

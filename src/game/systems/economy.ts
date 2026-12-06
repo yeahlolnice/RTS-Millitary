@@ -43,7 +43,11 @@ function sendToRally(w: World, u: Unit, b: Building) {
   const def = UNIT_DEFS[u.type];
   const f = def.gather ? nearestField(w, b.rally.x, b.rally.y, 80) : null;
   if (f) u.order = { type: 'gather', fieldId: f.id, phase: 'toField', dropoffId: null };
-  else u.order = { type: 'move', x: b.rally.x, y: b.rally.y, attackMove: !!def.weapon };
+  else {
+    // all units from this building share one path goal (the rally point)
+    const p = w.grid.nearestFree(b.rally.x, b.rally.y);
+    u.order = { type: 'move', x: p.x, y: p.y, attackMove: !!def.weapon };
+  }
 }
 
 export function updateEconomy(w: World, dt: number) {

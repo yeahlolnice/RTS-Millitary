@@ -1,6 +1,7 @@
 import { BUILDING_DEFS, UNIT_DEFS } from '../game/defs';
 import type { Building, Unit } from '../game/types';
 import { drawLabels } from '../map/labels';
+import { terrainCanvas } from './terrainImage';
 import type { GameSession } from './GameSession';
 import { BUILDING_GLYPH, hexToRgba, unitSprite } from './sprites';
 
@@ -20,6 +21,7 @@ export class Renderer {
   private cssW = 0;
   private cssH = 0;
   t: ScreenTransform = { ox: 0, oy: 0, sx: 1, sy: -1 };
+  private terrainImg: HTMLCanvasElement | null | undefined;
   drawMs = 0;
 
   constructor(container: HTMLElement) {
@@ -74,6 +76,18 @@ export class Renderer {
     g.setLineDash([10, 6]);
     g.strokeRect(rx0, ry0, rw, rh);
     g.setLineDash([]);
+
+    // ---- terrain overlay (T) --------------------------------------------------------------
+    if (sess.showTerrain) {
+      if (this.terrainImg === undefined) this.terrainImg = terrainCanvas(s, true);
+      if (this.terrainImg) {
+        g.save();
+        g.imageSmoothingEnabled = false;
+        g.globalAlpha = 0.75;
+        g.drawImage(this.terrainImg, rx0, ry0, rw, rh);
+        g.restore();
+      }
+    }
 
     // ---- grid ------------------------------------------------------------------------
     const cellPx = s.cell * ppm;

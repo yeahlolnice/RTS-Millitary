@@ -139,6 +139,8 @@ export class InputController {
       case 'h': sess.stopSelected(); break;
       case 'g': sess.toggleGrid(); break;
       case 'l': sess.toggleLabels(); break;
+      case 'm': sess.cycleView(); break;
+      case 't': sess.toggleTerrain(); break;
       case 'p': case 'pause': sess.togglePause(); break;
       case '+': case '=': sess.cycleSpeed(1); break;
       case '-': case '_': sess.cycleSpeed(-1); break;

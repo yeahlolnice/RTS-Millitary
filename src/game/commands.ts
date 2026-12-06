@@ -64,14 +64,17 @@ export function applyCommand(w: World, c: Command): CommandResult {
       const cy = units.reduce((a, u) => a + u.y, 0) / units.length;
       const ang = Math.atan2(c.y - cy, c.x - cx);
       const px = -Math.sin(ang), py = Math.cos(ang);
-      const slots = formationSlots(units.length, c.x, c.y).map((p) => ({
-        x: Math.min(Math.max(p.x, 5), s.width - 5), y: Math.min(Math.max(p.y, 5), s.height - 5),
-      }));
+      // slots that fall in water or buildings snap to the nearest passable cell
+      const slots = formationSlots(units.length, c.x, c.y).map((p) => w.grid.nearestFree(
+        Math.min(Math.max(p.x, 5), s.width - 5), Math.min(Math.max(p.y, 5), s.height - 5),
+      ));
+      // one shared, terrain-weighted path goal for the whole group (a single flow field)
+      const goal = w.grid.nearestFree(Math.min(Math.max(c.x, 5), s.width - 5), Math.min(Math.max(c.y, 5), s.height - 5));
       const key = (p: { x: number; y: number }) => p.x * px + p.y * py;
       units.sort((a, b) => key(a) - key(b));
       slots.sort((a, b) => key(a) - key(b));
       units.forEach((u, i) => {
-        u.order = { type: 'move', x: slots[i].x, y: slots[i].y, attackMove: !!c.attackMove };
+        u.order = { type: 'move', x: slots[i].x, y: slots[i].y, attackMove: !!c.attackMove, ...(units.length > 1 ? { fx: goal.x, fy: goal.y } : {}) };
         u.targetId = null; u.losTimer = 0; u.state = 'moving';
       });
       return OK;

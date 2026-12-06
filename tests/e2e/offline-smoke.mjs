@@ -56,11 +56,36 @@ try {
   await page.screenshot({ path: OUT + '02b-new-game-no-imagery.png' });
   await page.getByRole('button', { name: 'Sample region' }).click();
   await page.getByText('High-resolution imagery available').waitFor({ timeout: 5000 });
+  await page.getByText('OpenStreetMap roads & terrain:').waitFor({ timeout: 5000 });
+  check('new game screen offers OpenStreetMap roads & terrain for the sample region', true);
   await page.waitForTimeout(1500);
   await page.getByRole('button', { name: /Start Operation/ }).click();
   await page.waitForFunction(() => window.__wc?.map?.loaded() && window.__wc.map.areTilesLoaded(), null, { timeout: 30000 });
   await page.waitForTimeout(1500);
   await page.screenshot({ path: OUT + '03-game-start.png' });
+  const terr = await wc(() => ({ info: window.__wc.world.s.terrainInfo, view: window.__wc.view }));
+  check('match starts with OpenStreetMap roads & terrain rasterised into the grid', terr.info?.source === 'osm' && terr.info.counts[6] > 100 && terr.info.counts[1] > 50,
+    `water ${terr.info?.counts[6]} cells, major road ${terr.info?.counts[1]} cells, view ${terr.view}`);
+  const layerVis = (id) => wc((l) => window.__wc.map.getLayoutProperty(l, 'visibility') ?? 'visible', id);
+  await page.getByTestId('map-view').getByRole('button', { name: 'Simple map' }).click();
+  await page.waitForTimeout(1200);
+  await page.screenshot({ path: OUT + '03b-simple-map.png' });
+  const simple = { view: await wc(() => window.__wc.view), roads: await layerVis('vec-major'), forest: await layerVis('vec-forest'), imagery: await layerVis('pack-nz-mackenzie-s2') };
+  await page.getByTestId('map-view').getByRole('button', { name: 'Satellite' }).click();
+  await page.waitForTimeout(500);
+  const sat = { roads: await layerVis('vec-major'), imagery: await layerVis('pack-nz-mackenzie-s2') };
+  await page.keyboard.press('m'); // satellite → simple map
+  const cycled = await wc(() => window.__wc.view);
+  check('map style switches between simple map, satellite and hybrid', simple.view === 'schematic' && simple.roads === 'visible' && simple.forest === 'visible' && simple.imagery === 'none'
+    && sat.roads === 'none' && sat.imagery === 'visible' && cycled === 'schematic', JSON.stringify({ simple, sat, cycled }));
+  await page.keyboard.press('t');
+  await page.mouse.move(800, 380);
+  await page.waitForTimeout(600);
+  await page.screenshot({ path: OUT + '03c-terrain-overlay.png' });
+  const readout = await page.getByTestId('terrain-readout').textContent().catch(() => '');
+  check('terrain overlay (T) and cursor readout show movement effects', (await wc(() => window.__wc.showTerrain)) && /×|impassable/.test(readout ?? ''), readout ?? '');
+  await page.keyboard.press('t');
+  await page.getByTestId('map-view').getByRole('button', { name: 'Hybrid' }).click();
   check('PMTiles served with HTTP 206 range responses', pmtiles.length > 0 && pmtiles.every((s) => s === 206 || s === 200), `${pmtiles.length} responses, statuses ${[...new Set(pmtiles)]}`);
 
   // ---------------------------------------------------------------- selection
@@ -152,6 +177,8 @@ try {
   await page.waitForTimeout(3000);
   const perf = await wc(() => ({ units: window.__wc.world.s.units.size, simMs: window.__wc.world.perf.simMs, drawMs: window.__wc.renderer.drawMs }));
   await page.screenshot({ path: OUT + '08-debug-500-units.png' });
+  const wet = await wc(() => { const w = window.__wc.world; return [...w.s.units.values()].filter((u) => w.grid.water[w.grid.idx(w.grid.cellX(u.x), w.grid.cellY(u.y))]).length; });
+  check('no unit is standing in water', wet === 0, `${wet} in water`);
   check('debug spawner adds 500 units', perf.units > 500, `${perf.units} units, sim ${perf.simMs.toFixed(2)} ms/tick, draw ${perf.drawMs.toFixed(2)} ms/frame (software GL)`);
 
   // ---------------------------------------------------------------- save / load
@@ -167,6 +194,8 @@ try {
   await page.waitForFunction(() => window.__wc?.map?.loaded(), null, { timeout: 30000 });
   const loaded = await wc(() => ({ u: window.__wc.world.s.units.size, b: window.__wc.world.s.buildings.size, t: window.__wc.world.s.time }));
   check('saved game reloads from IndexedDB after a page reload', loaded.b === counts.b && Math.abs(loaded.u - counts.u) <= 2 && loaded.t >= counts.t && loaded.t - counts.t < 5, JSON.stringify({ saved: counts, loaded }));
+  const lt = await wc(() => ({ src: window.__wc.world.s.terrainInfo?.source, vector: !!window.__wc.vector, wet: window.__wc.world.grid.water.reduce((a, b) => a + b, 0) }));
+  check('a loaded game keeps its terrain and redraws the roads', lt.src === 'osm' && lt.vector && lt.wet > 100, JSON.stringify(lt));
   await page.waitForTimeout(1500);
   await page.screenshot({ path: OUT + '09-loaded.png' });
 
@@ -177,7 +206,7 @@ try {
   await page.getByText('Sentinel-2 10 m').first().waitFor();
   await page.waitForTimeout(1500);
   await page.screenshot({ path: OUT + '10-map-library.png' });
-  check('map library lists the bundled packs', (await page.locator('.pack').count()) >= 2);
+  check('map library lists the bundled packs, including roads & terrain', (await page.locator('.pack').count()) >= 3 && (await page.locator('.tag.vector').count()) === 1);
   await page.locator('input[type=file]').setInputFiles('public/maps/nz-mackenzie-s2.pmtiles');
   await page.getByText(/Imported “/).waitFor({ timeout: 15000 });
   const importedTags = await page.locator('.tag.imported').count();

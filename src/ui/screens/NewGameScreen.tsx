@@ -2,10 +2,10 @@ import * as maplibregl from 'maplibre-gl';
 import type { GeoJSONSource } from 'maplibre-gl';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { Launch } from '../../engine/GameSession';
-import type { Difficulty, MatchSettings } from '../../game/types';
+import type { Difficulty, MapView, MatchSettings, TerrainMode } from '../../game/types';
 import { boundsAround, boundsSizeM, haversine, type Bounds } from '../../map/geoFrame';
 import { drawLabels, loadLabels, type GeoLabel } from '../../map/labels';
-import { regionCoverage, selectPacks, type MapPack } from '../../map/manifest';
+import { regionCoverage, selectPacks, vectorCoverage, type MapPack } from '../../map/manifest';
 import { buildStyle } from '../../map/mapStyle';
 import { loadAllPacks } from '../../map/packs';
 import { ensurePmtilesProtocol } from '../../map/pmtilesProtocol';
@@ -14,7 +14,7 @@ import { fmtKm } from '../format';
 
 const SIZES = { small: 3200, medium: 4800, large: 6400 } as const;
 type SizeKey = keyof typeof SIZES | 'custom';
-export const SAMPLE_REGION = { name: 'Mackenzie Basin', center: [170.44, -44.03] as [number, number] };
+export const SAMPLE_REGION = { name: 'Lake Tekapo', center: [170.465, -44.005] as [number, number] };
 const COLORS = [
   { name: 'Blue', hex: '#3b82f6' }, { name: 'Green', hex: '#22c55e' }, { name: 'Teal', hex: '#14b8a6' },
   { name: 'Amber', hex: '#f59e0b' }, { name: 'Violet', hex: '#8b5cf6' }, { name: 'Red', hex: '#ef4444' },
@@ -51,6 +51,8 @@ export function NewGameScreen({ back, start }: { back: () => void; start: (l: La
   const [density, setDensity] = useState<MatchSettings['resourceDensity']>('normal');
   const [aiEnabled, setAiEnabled] = useState(true);
   const [seed, setSeed] = useState(() => Math.floor(Math.random() * 1e9));
+  const [terrainMode, setTerrainMode] = useState<TerrainMode | 'auto'>('auto');
+  const [view, setView] = useState<MapView | 'auto'>('auto');
   const toolRef = useRef(tool); toolRef.current = tool;
   const sizeRef = useRef(size); sizeRef.current = size;
   const labelsRef = useRef(labels); labelsRef.current = labels;
@@ -74,6 +76,8 @@ export function NewGameScreen({ back, start }: { back: () => void; start: (l: La
       map.addSource('packs', { type: 'geojson', data: { type: 'FeatureCollection', features: packs.filter((p) => p.kind === 'regional').map((p) => ({ ...polygon(p.bounds), properties: { name: p.name } })) } });
       map.addLayer({ id: 'packs-fill', type: 'fill', source: 'packs', paint: { 'fill-color': '#22d3ee', 'fill-opacity': 0.08 } });
       map.addLayer({ id: 'packs-line', type: 'line', source: 'packs', paint: { 'line-color': '#22d3ee', 'line-width': 1.5, 'line-dasharray': [2, 2] } });
+      map.addSource('vecpacks', { type: 'geojson', data: { type: 'FeatureCollection', features: packs.filter((p) => p.kind === 'vector').map((p) => ({ ...polygon(p.bounds), properties: { name: p.name } })) } });
+      map.addLayer({ id: 'vecpacks-line', type: 'line', source: 'vecpacks', paint: { 'line-color': '#a3e635', 'line-width': 1.5, 'line-dasharray': [1, 2], 'line-offset': -3 } });
       map.addSource('sel', { type: 'geojson', data: polygon(region) });
       map.addLayer({ id: 'sel-fill', type: 'fill', source: 'sel', paint: { 'fill-color': '#fbbf24', 'fill-opacity': 0.15 } });
       map.addLayer({ id: 'sel-line', type: 'line', source: 'sel', paint: { 'line-color': '#fbbf24', 'line-width': 2 } });
@@ -132,6 +136,10 @@ export function NewGameScreen({ back, start }: { back: () => void; start: (l: La
   const dims = useMemo(() => boundsSizeM(region), [region]);
   const center: [number, number] = [(region[0] + region[2]) / 2, (region[1] + region[3]) / 2];
   const coverage = useMemo(() => (packs.length ? regionCoverage(packs, region) : null), [packs, region]);
+  const vcov = useMemo(() => (packs.length ? vectorCoverage(packs, region) : null), [packs, region]);
+  // auto: real OpenStreetMap roads where a pack covers the region, otherwise fictional ones
+  const terrain: TerrainMode = terrainMode !== 'auto' ? terrainMode : vcov && vcov.level !== 'none' ? 'osm' : 'procedural';
+  const mapView: MapView = terrain === 'none' ? 'satellite' : view !== 'auto' ? view : coverage?.level === 'full' ? 'hybrid' : 'schematic';
   const error = validateRegion(region);
   const nearest = useMemo(() => {
     let best: GeoLabel | null = null, bd = 400_000;
@@ -167,7 +175,7 @@ export function NewGameScreen({ back, start }: { back: () => void; start: (l: La
       options: {
         region: { name: name.trim() || 'Unnamed region', bounds: region, packIds: selectPacks(packs, region).map((p) => p.id) },
         widthM: dims.width, heightM: dims.height,
-        settings: { difficulty, startingResources: startRes, resourceDensity: density, aiEnabled, playerColor: color, enemyColor, seed },
+        settings: { difficulty, startingResources: startRes, resourceDensity: density, aiEnabled, playerColor: color, enemyColor, seed, terrain, mapView },
       },
     });
   };
@@ -183,7 +191,7 @@ export function NewGameScreen({ back, start }: { back: () => void; start: (l: La
           <button onClick={goSample}>Sample region</button>
           <button onClick={() => mapRef.current?.fitBounds([[region[0], region[1]], [region[2], region[3]]], { padding: 80 })}>Zoom to selection</button>
         </div>
-        <div className="map-hint">{tool === 'place' ? 'Click to place the region · drag to pan · wheel to zoom' : 'Drag to draw a rectangle'} · cyan outlines = high-resolution imagery packs</div>
+        <div className="map-hint">{tool === 'place' ? 'Click to place the region · drag to pan · wheel to zoom' : 'Drag to draw a rectangle'} · cyan = high-resolution imagery · green dots = OpenStreetMap roads &amp; terrain</div>
       </div>
       <aside className="newgame-side">
         <header className="page-head"><button onClick={back}>← Back</button><h2>New Game</h2></header>
@@ -209,6 +217,34 @@ export function NewGameScreen({ back, start }: { back: () => void; start: (l: La
               : coverage.level === 'partial' ? <div className="note warn">◐ Only part of this region has high-resolution imagery (<b>{coverage.pack.name}</b>). The rest uses the low-resolution world map.</div>
                 : <div className="note warn">⚠ No high-resolution imagery for this region. The battlefield will use the low-resolution world map (~{Math.round((coverage.pack?.resolutionM ?? 3700) / 100) / 10} km/px) and will look blurry. Build a regional pack with <code>tools/map-pipeline</code> and import it in the Map Library.</div>
           )}
+        </section>
+        <section className="form-grid compact">
+          <h4>Map &amp; terrain</h4>
+          <label>Roads &amp; terrain
+            <select value={terrainMode} onChange={(e) => setTerrainMode(e.target.value as TerrainMode | 'auto')} data-testid="terrain-mode">
+              <option value="auto">Auto ({vcov && vcov.level !== 'none' ? 'OpenStreetMap' : 'procedural'})</option>
+              <option value="osm" disabled={!vcov || vcov.level === 'none'}>OpenStreetMap (real roads)</option>
+              <option value="procedural">Procedural (fictional roads)</option>
+              <option value="none">Off — open ground</option>
+            </select>
+          </label>
+          <label>Map style
+            <select value={terrain === 'none' ? 'satellite' : view} disabled={terrain === 'none'} onChange={(e) => setView(e.target.value as MapView | 'auto')} data-testid="map-style">
+              <option value="auto">Auto ({mapView === 'hybrid' ? 'hybrid' : mapView === 'schematic' ? 'simple map' : 'satellite'})</option>
+              <option value="schematic">Simple map (roads &amp; terrain)</option>
+              <option value="hybrid">Hybrid (imagery + roads)</option>
+              <option value="satellite">Satellite imagery</option>
+            </select>
+          </label>
+          {terrain === 'osm' && vcov?.pack && (
+            <div className={`note ${vcov.level === 'full' ? 'good' : 'warn'}`}>
+              {vcov.level === 'full' ? '✔' : '◐'} OpenStreetMap roads &amp; terrain: <b>{vcov.pack.name}</b>{vcov.level === 'partial' ? ' — covers only part of the region; the rest is open ground.' : '.'}
+            </div>
+          )}
+          {terrain === 'procedural' && (
+            <div className="note">Fictional roads, rivers, lakes and forests generated from the map seed{vcov?.level === 'none' ? ' (no OpenStreetMap pack covers this region — see the Map Library to add one)' : ''}.</div>
+          )}
+          {terrain !== 'none' && <div className="note muted small">Units move faster on roads (vehicles ×1.8 on major roads), slower in forest, towns and wetland; water is impassable except at bridges.</div>}
         </section>
         <section>
           <h4>Faction colour</h4>

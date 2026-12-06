@@ -26,6 +26,7 @@ export function Hud({ sess, exit, restart }: { sess: GameSession; exit: () => vo
         </div>
       )}
       {h.paused && !h.menuOpen && <div className="paused-banner">PAUSED</div>}
+      {h.map.hoverTerrain && <div className="terrain-readout" data-testid="terrain-readout">{h.map.hoverTerrain}</div>}
       <div className="bottom-bar">
         <MinimapPanel sess={sess} h={h} />
         <SelectionPanel sess={sess} h={h} />

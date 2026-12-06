@@ -15,6 +15,7 @@ export function DebugPanel({ sess, d, restart }: { sess: GameSession; d: DebugIn
         <tr><td>Centre</td><td>{d.lat.toFixed(5)}, {d.lng.toFixed(5)}</td></tr>
         <tr><td>Map pack</td><td>{d.activePack}</td></tr>
         <tr><td>Flow fields</td><td>{d.flowFields}</td></tr>
+        <tr><td>Terrain</td><td>{d.terrain}</td></tr>
         <tr><td>Blocked req.</td><td className={d.blocked ? 'bad' : ''}>{d.blocked}</td></tr>
         <tr><td>External req.</td><td className={d.external ? 'bad' : 'good'} data-testid="external-requests">{d.external}</td></tr>
         <tr><td>Map errors</td><td className={d.mapErrors.length ? 'bad' : ''}>{d.mapErrors.length ? d.mapErrors.join(' | ') : 'none'}</td></tr>

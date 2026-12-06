@@ -19,6 +19,7 @@ cd ../.. && npm run maps:labels            # → public/maps/labels/*.json (bord
 | `fetch_samples.py region` | Sentinel-2 L2A TCI, partial COG read of a 25 × 25 km window | ≈15 MB | 15 MB GeoTIFF |
 | `fetch_samples.py labels` | Natural Earth 1:110m GeoJSON | 1.3 MB | — |
 | `build_sample_packs.sh` | — | — | 4.7 MB + 1.8 MB PMTiles |
+| `fetch_overture.py` (sample bbox) | OpenStreetMap roads/water/land use/buildings + ESA WorldCover via Overture Maps GeoParquet | ≈114 MB of row groups (+ a one-time ≈750 MB footer index per release, cached in `data/overture/`) | 1.49 MB GeoJSON vector pack |
 
 ## Making a pack for another region
 
@@ -44,3 +45,27 @@ WebP with transparent edges, so regional packs blend over the world base.
 
 Guidance: use `--maxzoom 14` for 10 m data (z14 ≈ 7 m/px at mid latitudes). For packs over about
 100 × 100 km, expect tens of MB per granule. See `MAP_DATA_RESEARCH.md` §5.
+
+## Roads & terrain (vector packs)
+
+`fetch_overture.py` builds the data for the in-game **simple map** and for terrain-aware movement.
+It reads OpenStreetMap-derived data from the public Overture Maps GeoParquet release on AWS:
+no account, no API key, and only the row groups intersecting the bbox are downloaded.
+
+```bash
+.venv/bin/python fetch_overture.py --id nz-mackenzie-osm --name "Mackenzie Basin, NZ — roads & terrain (OSM)" \
+  --bbox 170.29736 -44.121428 170.621336 -43.898431 \
+  --out ../../public/maps --manifest ../../public/maps/manifest.json
+```
+
+- The first run for a release scans every Parquet footer of the needed themes (≈750 MB, about
+  40 s) and caches a row-group bbox index in `data/overture/<release>/`. Later regions only
+  download their own row groups.
+- `--no-buildings` skips the largest theme (≈430 MB of footers). Built-up areas still come from
+  land use.
+- `--release 2026-11-18.0` pins a release. By default the newest one is listed from the bucket.
+- The output is a GeoJSON `FeatureCollection` whose `k` property is the kind: `road_major`,
+  `road_minor`, `track`, `path`, `rail`, `water`, `forest`, `shrub`, `barren`, `grass`,
+  `farmland`, `wetland`, `urban` or `building`. Military land use and buildings are excluded.
+- **Licence:** ODbL 1.0 (OpenStreetMap) and CC BY 4.0 (ESA WorldCover). Keep the attribution, and
+  share the pack itself under ODbL if you distribute it.

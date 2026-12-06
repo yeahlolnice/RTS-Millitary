@@ -2,6 +2,8 @@ import { useEffect, useRef, useState } from 'react';
 import { formatBytes, type MapPack } from '../../map/manifest';
 import { importPackFile, invalidatePacks, loadAllPacks } from '../../map/packs';
 import { renderRegionImage } from '../../map/regionImage';
+import { renderVectorImage } from '../../map/schematic';
+import { loadVectorPack } from '../../map/vectorData';
 import { mapErrors } from '../../map/networkGuard';
 import { deleteImportedPack } from '../../persistence/db';
 
@@ -10,7 +12,10 @@ function Preview({ pack, all }: { pack: MapPack; all: MapPack[] }) {
   useEffect(() => {
     let cancelled = false;
     const packs = pack.kind === 'world' ? [pack] : [...all.filter((p) => p.kind === 'world'), pack];
-    renderRegionImage(packs, pack.bounds, 160).then((c) => {
+    const img = pack.kind === 'vector'
+      ? loadVectorPack(pack).then((vd) => renderVectorImage(vd, pack.bounds, 160))
+      : renderRegionImage(packs, pack.bounds, 160);
+    img.then((c) => {
       if (cancelled || !ref.current) return;
       ref.current.innerHTML = '';
       c.className = 'preview-img';
@@ -62,9 +67,14 @@ export function MapLibraryScreen({ back }: { back: () => void }) {
               <div className="pack-title">{p.name} <span className={`tag ${p.kind}`}>{p.kind}</span>{p.imported && <span className="tag imported">imported</span>}</div>
               <dl className="kv">
                 <dt>Bounds</dt><dd>{p.bounds.map((v) => v.toFixed(3)).join(', ')}</dd>
-                <dt>Zoom levels</dt><dd>{p.minzoom}–{p.maxzoom} (native ≈ z{p.nativeZoom})</dd>
-                <dt>Resolution</dt><dd>{p.resolutionM >= 1000 ? `${(p.resolutionM / 1000).toFixed(1)} km` : `${p.resolutionM} m`}/px</dd>
-                <dt>Size</dt><dd>{formatBytes(p.bytes)}{p.tiles ? ` · ${p.tiles} tiles` : ''} · {p.format.toUpperCase()}</dd>
+                {p.kind === 'vector' ? <>
+                  <dt>Contents</dt><dd>Roads, water, land cover and buildings — drawn as the simple map and used for terrain movement</dd>
+                  <dt>Size</dt><dd>{formatBytes(p.bytes)}{p.tiles ? ` · ${p.tiles} features` : ''} · GeoJSON</dd>
+                </> : <>
+                  <dt>Zoom levels</dt><dd>{p.minzoom}–{p.maxzoom} (native ≈ z{p.nativeZoom})</dd>
+                  <dt>Resolution</dt><dd>{p.resolutionM >= 1000 ? `${(p.resolutionM / 1000).toFixed(1)} km` : `${p.resolutionM} m`}/px</dd>
+                  <dt>Size</dt><dd>{formatBytes(p.bytes)}{p.tiles ? ` · ${p.tiles} tiles` : ''} · {p.format.toUpperCase()}</dd>
+                </>}
                 <dt>Source</dt><dd>{p.source}</dd>
                 <dt>Licence</dt><dd>{p.licence}</dd>
                 <dt>Attribution</dt><dd>{p.attribution || '—'}</dd>
@@ -80,6 +90,7 @@ export function MapLibraryScreen({ back }: { back: () => void }) {
         <ol className="howto">
           <li>Download a georeferenced raster you are allowed to use offline (e.g. a Sentinel-2 L2A <code>TCI.tif</code>, Landsat, or your own GeoTIFF). See <code>MAP_DATA_RESEARCH.md</code> for licences.</li>
           <li>Convert it: <code>python tools/map-pipeline/build_pmtiles.py input.tif mypack.pmtiles --minzoom 8 --maxzoom 14 --id mypack --name "My region" --licence "…" --attribution "…"</code></li>
+          <li>Roads &amp; terrain for the simple map: <code>python tools/map-pipeline/fetch_overture.py --id myroads --name "My region roads" --bbox W S E N --manifest public/maps/manifest.json</code> (OpenStreetMap data via Overture Maps; only the region's data is downloaded).</li>
           <li>Either import the <code>.pmtiles</code> here (stored in this browser's IndexedDB), or copy it to <code>public/maps/</code> with <code>--manifest public/maps/manifest.json</code> so every player of this build gets it.</li>
         </ol>
         <p className="muted">{quota}</p>

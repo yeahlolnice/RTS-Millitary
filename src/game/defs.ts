@@ -1,3 +1,4 @@
+import type { Mobility } from './terrain';
 import type { ArmourClass, BuildingType, Cost, Resources, UnitType } from './types';
 
 export const CELL = 40;           // metres per gameplay grid cell
@@ -13,7 +14,8 @@ export interface UnitDef {
   name: string;
   short: string;
   hp: number;
-  speed: number;       // m/s (abstract, game-scaled)
+  speed: number;       // m/s on open ground (abstract, game-scaled)
+  mobility: Mobility;  // terrain speed table: foot (crews, infantry) or vehicle
   cost: Cost;
   buildTime: number;   // seconds
   pop: number;
@@ -28,26 +30,26 @@ export interface UnitDef {
 
 export const UNIT_DEFS: Record<UnitType, UnitDef> = {
   crew: {
-    type: 'crew', name: 'Construction Crew', short: 'CRW', hp: 80, speed: 22,
+    type: 'crew', name: 'Construction Crew', short: 'CRW', hp: 80, speed: 22, mobility: 'foot',
     cost: { credits: 50, personnel: 5 }, buildTime: 10, pop: 1, armour: 'light', radius: 7,
     canBuild: true, gather: { capacity: 10, rate: 2.5 },
     description: 'Builds and repairs structures. Gathers materials and fuel from resource fields.',
   },
   infantry: {
-    type: 'infantry', name: 'Infantry Squad', short: 'INF', hp: 110, speed: 26,
+    type: 'infantry', name: 'Infantry Squad', short: 'INF', hp: 110, speed: 26, mobility: 'foot',
     cost: { credits: 60, personnel: 20 }, buildTime: 12, pop: 1, armour: 'light', radius: 7,
     weapon: { dps: 9, range: 110, vs: { light: 1, heavy: 0.45, structure: 0.6 }, heavy: false },
     description: 'Cheap, moderately fast line unit.',
   },
   armour: {
-    type: 'armour', name: 'Armoured Vehicle', short: 'ARM', hp: 420, speed: 20,
+    type: 'armour', name: 'Armoured Vehicle', short: 'ARM', hp: 420, speed: 20, mobility: 'vehicle',
     cost: { credits: 180, materials: 60, fuel: 40, personnel: 10 }, buildTime: 22, pop: 2,
     armour: 'heavy', radius: 10,
     weapon: { dps: 24, range: 170, vs: { light: 1.1, heavy: 1, structure: 1.3 }, heavy: true },
     description: 'Slow, expensive and durable. Effective against structures.',
   },
   logistics: {
-    type: 'logistics', name: 'Logistics Vehicle', short: 'LOG', hp: 160, speed: 32,
+    type: 'logistics', name: 'Logistics Vehicle', short: 'LOG', hp: 160, speed: 32, mobility: 'vehicle',
     cost: { credits: 100, materials: 30, fuel: 20 }, buildTime: 14, pop: 1, armour: 'light', radius: 9,
     gather: { capacity: 40, rate: 6 }, haul: { capacity: 80 },
     description: 'Hauls stockpiles from Processing Facilities to the HQ or Depots. Can also gather.',
