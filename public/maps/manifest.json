@@ -1,0 +1,55 @@
+{
+  "version": 1,
+  "packs": [
+    {
+      "id": "world-ne2",
+      "name": "World \u2014 Natural Earth II shaded relief (1:50m)",
+      "kind": "world",
+      "url": "world-ne2.pmtiles",
+      "format": "webp",
+      "tileSize": 256,
+      "bounds": [
+        -180.0,
+        -85.051129,
+        180.0,
+        85.051129
+      ],
+      "minzoom": 0,
+      "maxzoom": 5,
+      "nativeZoom": 5.4,
+      "resolutionM": 3710.67,
+      "source": "Natural Earth II with Shaded Relief and Water, 1:50m raster v5.0.1",
+      "licence": "Public domain (Natural Earth terms of use)",
+      "attribution": "Made with Natural Earth",
+      "acquired": "",
+      "bytes": 4746551,
+      "tiles": 1365,
+      "built": "2026-12-06"
+    },
+    {
+      "id": "nz-mackenzie-s2",
+      "name": "Mackenzie Basin, NZ \u2014 Sentinel-2 10 m",
+      "kind": "regional",
+      "url": "nz-mackenzie-s2.pmtiles",
+      "format": "webp",
+      "tileSize": 256,
+      "bounds": [
+        170.29736,
+        -44.121428,
+        170.621336,
+        -43.898431
+      ],
+      "minzoom": 8,
+      "maxzoom": 14,
+      "nativeZoom": 13.46,
+      "resolutionM": 10.0,
+      "source": "Copernicus Sentinel-2 L2A TCI, scene S2A_59GMM_20240220_0_L2A (AWS Open Data sentinel-cogs)",
+      "licence": "Copernicus Sentinel data terms: free, full and open (commercial use and redistribution permitted with attribution)",
+      "attribution": "Contains modified Copernicus Sentinel data 2024",
+      "acquired": "2024-02-20",
+      "bytes": 1825698,
+      "tiles": 341,
+      "built": "2026-12-06"
+    }
+  ]
+}

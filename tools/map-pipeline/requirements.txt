@@ -1,0 +1,7 @@
+# Map asset pipeline (offline tile generation). Python 3.10+.
+# rasterio wheels bundle GDAL, so no system GDAL install is required.
+rasterio>=1.4
+numpy>=1.26
+Pillow>=10
+pmtiles>=3.4
+pyproj>=3.6
